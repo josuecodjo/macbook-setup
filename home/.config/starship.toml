@@ -1,19 +1,283 @@
-# Prompt: minimal, but always show which cluster you're pointed at.
-add_newline = false
+"$schema" = 'https://starship.rs/config-schema.json'
 
+# ─────────────────────────────────────────────────────────────
+#  Line 1:  [user@host]  folder  git  │ ☸ cluster  argo  cloud  iac │ languages
+#  Line 2:  ❯
+#  Right:   duration  exit code  jobs  mem/battery (only when relevant)  time
+#  Needs a Nerd Font (JetBrainsMono Nerd Font is installed).
+# ─────────────────────────────────────────────────────────────
+
+add_newline = true
+command_timeout = 800
+scan_timeout = 30
+
+format = """
+$username\
+$hostname\
+$localip\
+$container\
+$shlvl\
+$directory\
+$git_branch\
+$git_commit\
+$git_state\
+$git_metrics\
+$git_status\
+$kubernetes\
+${custom.argocd}\
+${env_var.KUBECONFIG}\
+$aws\
+$azure\
+$gcloud\
+$terraform\
+$pulumi\
+$docker_context\
+$helm\
+$package\
+$python\
+$nodejs\
+$java\
+$golang\
+$line_break\
+$sudo\
+$character"""
+
+right_format = """$cmd_duration$status$jobs$memory_usage$battery$time"""
+
+# ── Who / where (only shown when it matters) ────────────────
+[username]
+show_always = false            # shown when root or over SSH
+style_user = "bold yellow"
+style_root = "bold white bg:red"
+format = '[$user]($style)'
+
+[hostname]
+ssh_only = true                # you'll always know you're on a remote box
+ssh_symbol = "🌐"
+style = "bold yellow"
+format = '[@$hostname $ssh_symbol]($style) '
+
+[localip]
+ssh_only = true
+disabled = false
+format = '[\($localipv4\)]($style) '
+style = "dimmed yellow"
+
+[container]
+format = '[⬢ $name]($style) '  # inside a docker/podman container
+
+[shlvl]
+disabled = false
+threshold = 3                  # warns when you're in nested shells
+symbol = "↕"
+format = '[$symbol$shlvl]($style) '
+
+[sudo]
+disabled = false               # shows 🔒 while sudo credentials are cached
+symbol = "🔒"
+style = "bold red"
+format = '[$symbol]($style) '
+
+# ── Folder: always visible, git or not ──────────────────────
+[directory]
+style = "bold blue"
+format = '[ $path]($style)[$read_only]($read_only_style) '
+truncation_length = 1          # current folder name only
+truncate_to_repo = false
+truncation_symbol = ""
+home_symbol = "~"
+read_only = " 󰌾"
+
+# ── Git ─────────────────────────────────────────────────────
+[git_branch]
+symbol = " "
+style = "bold purple"
+format = '[$symbol$branch(:$remote_branch)]($style) '
+truncation_length = 32
+
+[git_commit]
+only_detached = true
+tag_disabled = false           # shows the tag when you've checked one out
+tag_symbol = " 🏷 "
+
+[git_state]
+format = '[\($state( $progress_current/$progress_total)\)]($style) '
+
+[git_metrics]
+disabled = false               # +added / -deleted lines not yet committed
+format = '([+$added]($added_style))([ -$deleted]($deleted_style) )'
+
+[git_status]
+style = "bold yellow"
+format = '([$all_status$ahead_behind]($style) )'
+conflicted = "⚔ "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕⇡${ahead_count}⇣${behind_count} "
+untracked = "?${count} "
+stashed = "≡${count} "
+modified = "!${count} "
+staged = "✚${count} "
+renamed = "»${count} "
+deleted = "✘${count} "
+
+# ── Kubernetes: always know which cluster you're on ─────────
+# First matching rule wins. Patterns match the REAL context name;
+# context_alias is only what the prompt displays.
 [kubernetes]
 disabled = false
-format = '[⎈ $context( \($namespace\))]($style) '
-style = "cyan"
+symbol = "☸ "
+style = "bold cyan"
+format = '[$symbol$context( \($namespace\))]($style) '
 
-# Anything that looks like prod turns red. Adjust patterns to your context names.
-# Keep in sync with K8S_PROD_PATTERN in ~/.zshrc (used by the kd*/kdn guards).
+# "default" is the prod cluster → show as "prod".
 [[kubernetes.contexts]]
-context_pattern = ".*(prod|prd).*"
-style = "bold red"
+context_pattern = "^default$"
+context_alias = "prod"
+style = "bold white bg:red"
+symbol = "⚠ ☸ "
+
+# Anything else that looks like prod.
+[[kubernetes.contexts]]
+context_pattern = ".*(prod|prd|production).*"
+style = "bold white bg:red"
+symbol = "⚠ ☸ "
+
+# Staging / preprod / QA: orange.
+[[kubernetes.contexts]]
+context_pattern = ".*(stg|stage|staging|preprod|qa).*"
+style = "bold 208"
+
+# Local clusters: green.
+[[kubernetes.contexts]]
+context_pattern = "(orbstack|kind-.*|minikube|docker-desktop|rancher-desktop|k3d-.*)"
+style = "green"
+
+# Shorten long EKS ARNs → "eks:my-cluster"
+[[kubernetes.contexts]]
+context_pattern = "arn:aws:eks:[\\w-]+:\\d+:cluster/(?P<cluster>[\\w-]+)"
+context_alias = "eks:$cluster"
+
+# Shorten GKE names → "gke:my-cluster"
+[[kubernetes.contexts]]
+context_pattern = "gke_.*_(?P<cluster>[\\w-]+)"
+context_alias = "gke:$cluster"
+
+# Warn when KUBECONFIG points somewhere other than ~/.kube/config
+[env_var.KUBECONFIG]
+symbol = "📄 "
+style = "bold 208"
+format = '[$symbol$env_value]($style) '
+
+# Argo CD server you're logged into — shown in GitOps folders only.
+[custom.argocd]
+description = "Current Argo CD context"
+command = "awk '/^current-context:/{print $2}' ~/.config/argocd/config 2>/dev/null"
+detect_files = ["kustomization.yaml", "kustomization.yml", "Chart.yaml", "application.yaml", "applicationset.yaml"]
+detect_folders = ["argocd", "argo-cd", "apps", "clusters", "gitops"]
+symbol = "🐙 "
+style = "bold 209"
+format = '[$symbol$output]($style) '
+shell = ["sh", "--norc"]
+
+[helm]
+format = '[⎈ $version]($style) '
+
+# ── Cloud ───────────────────────────────────────────────────
+[aws]
+symbol = " "
+style = "bold 214"
+format = '[$symbol($profile)(\[$region\])(\[$duration\])]($style) '
+expiration_symbol = "⌛"
+
+[aws.region_aliases]
+us-east-1 = "use1"
+us-west-2 = "usw2"
+ca-central-1 = "cac1"
+eu-west-1 = "euw1"
+
+[azure]
+disabled = false
+symbol = " "
+style = "bold blue"
+format = '[$symbol($subscription)]($style) '
+
+[gcloud]
+symbol = "󱇶 "
+format = '[$symbol$account(@$domain)(\($project\))]($style) '
+detect_env_vars = ["CLOUDSDK_CONFIG"]
+
+# ── IaC / containers ────────────────────────────────────────
+[terraform]
+symbol = "󱁢 "
+style = "bold 105"
+format = '[$symbol$workspace]($style) '
+
+[pulumi]
+format = '[$symbol$stack]($style) '
+
+[docker_context]
+symbol = " "
+format = '[$symbol$context]($style) '
+only_with_files = true
+
+[package]
+symbol = "📦 "
+format = '[$symbol$version]($style) '
+
+# ── Languages (only inside matching projects) ───────────────
+[python]
+symbol = " "
+format = '[$symbol$pyenv_prefix($version)( \($virtualenv\))]($style) '
+
+[nodejs]
+symbol = " "
+format = '[$symbol($version)]($style) '
 
 [java]
-format = '[☕ $version]($style) '
+symbol = " "
+format = '[$symbol($version)]($style) '
 
+[golang]
+symbol = " "
+format = '[$symbol($version)]($style) '
+
+# ── Right side ──────────────────────────────────────────────
 [cmd_duration]
-min_time = 3000
+min_time = 2000
+format = '[󱎫 $duration]($style) '
+style = "yellow"
+
+[status]
+disabled = false
+format = '[$symbol$status]($style) '
+symbol = "✘ "
+style = "bold red"
+map_symbol = true
+
+[jobs]
+symbol = "✦"
+format = '[$symbol$number]($style) '
+
+[memory_usage]
+disabled = false
+threshold = 80                 # only when RAM is above 80%
+symbol = "🐏 "
+format = '[$symbol$ram_pct]($style) '
+style = "bold dimmed red"
+
+[[battery.display]]
+threshold = 20                 # only when battery is low
+style = "bold red"
+
+[time]
+disabled = false
+format = '[$time]($style)'
+time_format = "%H:%M"
+style = "dimmed white"
+
+# ── Prompt character ────────────────────────────────────────
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"
+vimcmd_symbol = "[❮](bold green)"
